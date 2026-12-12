@@ -71,11 +71,17 @@ gradle.startParameter.offline = true
 gradle.startParameter.excludedTaskNames += ['spotlessApply', 'spotlessCheck']
 beforeSettings { settings -> settings.caches.cleanup = org.gradle.api.cache.Cleanup.DISABLED }
 '@ | Set-Content "$cache/init.gradle" -Encoding Ascii
-    $zip = "$work/student-sandbox.zip"
-    Invoke-Checked tar.exe @('-a','-cf',$zip,'-C',$bundle,'.')
+    $zip = Join-Path $work 'student-sandbox.zip'
+    # Explorer treats tar's synthetic "./" root as an empty compressed folder.
+    Invoke-Checked tar.exe @('-a','-cf',$zip,'-C',$bundle,'Open Sandbox.cmd','gradle-home')
     $verify = "$work/verify"
-    New-Item -ItemType Directory -Path $verify | Out-Null
-    Invoke-Checked tar.exe @('-xf',$zip,'-C',$verify)
+    $shell = New-Object -ComObject Shell.Application
+    $folder = $shell.NameSpace([string]$zip)
+    if (!$folder -or !$folder.ParseName('Open Sandbox.cmd') -or !$folder.ParseName('gradle-home')) {
+        throw 'Windows Explorer cannot see the launcher and Gradle cache in the ZIP.'
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $verify)
     $env:GRADLE_USER_HOME = "$verify/gradle-home"
     Push-Location $checkout
     try {
